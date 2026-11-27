@@ -1,0 +1,6 @@
+PermitRootLogin yes
+PasswordAuthentication yes
+PermitEmptyPasswords no
+MaxAuthTries 6
+X11Forwarding yes
+Protocol 2
