@@ -47,7 +47,10 @@ def sshd_config(root: Path) -> dict[str, str]:
                 continue
             parts = line.split(None, 1)
             if len(parts) == 2:
-                cfg.setdefault(parts[0].lower(), parts[1].strip().lower())
+                key = parts[0].lower()
+                if key == "match":
+                    break  # ignora diretivas condicionais dentro de blocos Match
+                cfg.setdefault(key, parts[1].strip().lower())
     return cfg
 
 
@@ -149,9 +152,16 @@ def check_services(root: Path) -> list[Result]:
     out = []
     has_fw = any((root / p).exists() for p in ("usr/sbin/ufw", "usr/sbin/nft", "usr/sbin/firewalld", "sbin/iptables",
                                                "usr/sbin/iptables"))
-    out.append(Result("SVC-001", "Firewall instalado (ufw/nftables/firewalld/iptables)",
-                      PASS if has_fw else FAIL, "high", "encontrado" if has_fw else "nenhum encontrado",
-                      "" if has_fw else "sudo apt install ufw && sudo ufw enable"))
+    ufw_conf = _read(root, "etc/ufw/ufw.conf")
+    ufw_disabled = bool(ufw_conf and re.search(r"^\s*ENABLED\s*=\s*no\b", ufw_conf, re.I | re.M))
+    if has_fw and ufw_disabled:
+        out.append(Result("SVC-001", "Firewall instalado e ativo (ufw/nftables/firewalld/iptables)",
+                          FAIL, "high", "UFW instalado, mas ENABLED=no em /etc/ufw/ufw.conf",
+                          "sudo ufw enable"))
+    else:
+        out.append(Result("SVC-001", "Firewall instalado (ufw/nftables/firewalld/iptables)",
+                          PASS if has_fw else FAIL, "high", "encontrado" if has_fw else "nenhum encontrado",
+                          "" if has_fw else "sudo apt install ufw && sudo ufw enable"))
     upd = any((root / p).exists() for p in ("etc/apt/apt.conf.d/20auto-upgrades", "etc/dnf/automatic.conf"))
     out.append(Result("SVC-002", "Atualizações automáticas de segurança", PASS if upd else WARN, "medium",
                       "configurado" if upd else "não encontrado",
